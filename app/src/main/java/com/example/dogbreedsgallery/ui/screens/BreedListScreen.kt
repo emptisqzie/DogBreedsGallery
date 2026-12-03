@@ -1,6 +1,8 @@
 package com.example.dogbreedsgallery.ui.screens
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -8,6 +10,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -15,12 +18,16 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
@@ -31,7 +38,6 @@ import coil3.compose.AsyncImage
 import com.example.dogbreedsgallery.model.Breed
 import com.example.dogbreedsgallery.ui.viewmodel.BreedUiState
 import com.example.dogbreedsgallery.ui.viewmodel.BreedViewModel
-import androidx.compose.material3.ExperimentalMaterial3Api
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -40,55 +46,73 @@ fun BreedListScreen(
 ) {
     val uiState by breedViewModel.uiState.collectAsStateWithLifecycle()
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = {
-                    Text("Галерея пород собак")
-                }
-            )
-        }
-    ) { paddingValues ->
+    var selectedBreed by remember {
+        mutableStateOf<Breed?>(null)
+    }
 
-        when (val state = uiState) {
+    BackHandler(enabled = selectedBreed != null) {
+        selectedBreed = null
+    }
 
-            is BreedUiState.Loading -> {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(MaterialTheme.colorScheme.background),
-                    contentAlignment = Alignment.Center
-                ) {
-                    CircularProgressIndicator()
-                }
-            }
-
-            is BreedUiState.Success -> {
-                BreedGrid(
-                    breeds = state.breeds,
-                    contentPadding = paddingValues
+    if (selectedBreed != null) {
+        BreedDetailScreen(
+            breed = selectedBreed!!,
+            onBack = { selectedBreed = null }
+        )
+    } else {
+        Scaffold(
+            topBar = {
+                TopAppBar(
+                    title = {
+                        Text("Галерея пород собак")
+                    }
                 )
             }
+        ) { paddingValues ->
 
-            is BreedUiState.Error -> {
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(MaterialTheme.colorScheme.background),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center
-                ) {
-                    Text(
-                        text = "Не удалось загрузить породы",
-                        style = MaterialTheme.typography.titleMedium
-                    )
+            when (val state = uiState) {
 
-                    Text(text = state.message)
-
-                    Button(
-                        onClick = { breedViewModel.retry() }
+                is BreedUiState.Loading -> {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(paddingValues),
+                        contentAlignment = Alignment.Center
                     ) {
-                        Text("Повторить")
+                        CircularProgressIndicator()
+                    }
+                }
+
+                is BreedUiState.Success -> {
+                    BreedGrid(
+                        breeds = state.breeds,
+                        contentPadding = paddingValues,
+                        onBreedClick = { breed ->
+                            selectedBreed = breed
+                        }
+                    )
+                }
+
+                is BreedUiState.Error -> {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(paddingValues),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        Text(
+                            text = "Не удалось загрузить породы",
+                            style = MaterialTheme.typography.titleMedium
+                        )
+
+                        Text(text = state.message)
+
+                        Button(
+                            onClick = { breedViewModel.retry() }
+                        ) {
+                            Text("Повторить")
+                        }
                     }
                 }
             }
@@ -99,7 +123,8 @@ fun BreedListScreen(
 @Composable
 fun BreedGrid(
     breeds: List<Breed>,
-    contentPadding: PaddingValues
+    contentPadding: PaddingValues,
+    onBreedClick: (Breed) -> Unit
 ) {
     LazyVerticalGrid(
         columns = GridCells.Adaptive(minSize = 160.dp),
@@ -117,15 +142,23 @@ fun BreedGrid(
             items = breeds,
             key = { breed -> breed.id }
         ) { breed ->
-            BreedCard(breed = breed)
+            BreedCard(
+                breed = breed,
+                onClick = { onBreedClick(breed) }
+            )
         }
     }
 }
 
 @Composable
-fun BreedCard(breed: Breed) {
+fun BreedCard(
+    breed: Breed,
+    onClick: () -> Unit
+) {
     Card(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick),
         elevation = CardDefaults.cardElevation(
             defaultElevation = 3.dp
         )
@@ -153,8 +186,7 @@ fun BreedCard(breed: Breed) {
             }
 
             Column(
-                modifier = Modifier
-                    .fillMaxWidth()
+                modifier = Modifier.padding(12.dp)
             ) {
                 Text(
                     text = breed.name,
