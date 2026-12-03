@@ -1,0 +1,180 @@
+package com.example.dogbreedsgallery.ui.screens
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import coil3.compose.AsyncImage
+import com.example.dogbreedsgallery.model.Breed
+import com.example.dogbreedsgallery.ui.viewmodel.BreedUiState
+import com.example.dogbreedsgallery.ui.viewmodel.BreedViewModel
+import androidx.compose.material3.ExperimentalMaterial3Api
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun BreedListScreen(
+    breedViewModel: BreedViewModel = viewModel()
+) {
+    val uiState by breedViewModel.uiState.collectAsStateWithLifecycle()
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = {
+                    Text("Галерея пород собак")
+                }
+            )
+        }
+    ) { paddingValues ->
+
+        when (val state = uiState) {
+
+            is BreedUiState.Loading -> {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(MaterialTheme.colorScheme.background),
+                    contentAlignment = Alignment.Center
+                ) {
+                    CircularProgressIndicator()
+                }
+            }
+
+            is BreedUiState.Success -> {
+                BreedGrid(
+                    breeds = state.breeds,
+                    contentPadding = paddingValues
+                )
+            }
+
+            is BreedUiState.Error -> {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(MaterialTheme.colorScheme.background),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    Text(
+                        text = "Не удалось загрузить породы",
+                        style = MaterialTheme.typography.titleMedium
+                    )
+
+                    Text(text = state.message)
+
+                    Button(
+                        onClick = { breedViewModel.retry() }
+                    ) {
+                        Text("Повторить")
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun BreedGrid(
+    breeds: List<Breed>,
+    contentPadding: PaddingValues
+) {
+    LazyVerticalGrid(
+        columns = GridCells.Adaptive(minSize = 160.dp),
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(
+            start = 12.dp,
+            end = 12.dp,
+            top = contentPadding.calculateTopPadding() + 8.dp,
+            bottom = contentPadding.calculateBottomPadding() + 8.dp
+        ),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        items(
+            items = breeds,
+            key = { breed -> breed.id }
+        ) { breed ->
+            BreedCard(breed = breed)
+        }
+    }
+}
+
+@Composable
+fun BreedCard(breed: Breed) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        elevation = CardDefaults.cardElevation(
+            defaultElevation = 3.dp
+        )
+    ) {
+        Column {
+            if (breed.imageUrl != null) {
+                AsyncImage(
+                    model = breed.imageUrl,
+                    contentDescription = breed.name,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(150.dp),
+                    contentScale = ContentScale.Crop
+                )
+            } else {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(150.dp)
+                        .background(MaterialTheme.colorScheme.surfaceVariant),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text("Нет изображения")
+                }
+            }
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+            ) {
+                Text(
+                    text = breed.name,
+                    style = MaterialTheme.typography.titleMedium
+                )
+
+                if (!breed.origin.isNullOrBlank()) {
+                    Text(
+                        text = "Происхождение: ${breed.origin}",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+
+                if (!breed.lifeSpan.isNullOrBlank()) {
+                    Text(
+                        text = "Продолжительность жизни: ${breed.lifeSpan}",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+            }
+        }
+    }
+}
