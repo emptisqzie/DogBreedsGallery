@@ -83,7 +83,20 @@ fun BreedListScreen(
     if (selectedBreed != null) {
         BreedDetailScreen(
             breed = selectedBreed!!,
-            onBack = { selectedBreed = null }
+            isFavorite = selectedBreed!!.id in favoriteIds,
+            onBack = { selectedBreed = null },
+            onFavoriteClick = {
+                val updatedFavorites = favoriteIds.toMutableSet()
+
+                if (selectedBreed!!.id in updatedFavorites) {
+                    updatedFavorites.remove(selectedBreed!!.id)
+                } else {
+                    updatedFavorites.add(selectedBreed!!.id)
+                }
+
+                favoriteIds = updatedFavorites
+                favoriteRepository.saveFavoriteIds(updatedFavorites)
+            }
         )
     } else {
         Scaffold(

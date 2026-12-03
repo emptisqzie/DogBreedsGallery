@@ -26,7 +26,9 @@ import com.example.dogbreedsgallery.model.Breed
 @Composable
 fun BreedDetailScreen(
     breed: Breed,
-    onBack: () -> Unit
+    isFavorite: Boolean,
+    onBack: () -> Unit,
+    onFavoriteClick: () -> Unit
 ) {
     Scaffold(
         topBar = {
@@ -92,6 +94,18 @@ fun BreedDetailScreen(
                 title = "Темперамент",
                 value = breed.temperament
             )
+
+            TextButton(
+                onClick = onFavoriteClick
+            ) {
+                Text(
+                    if (isFavorite) {
+                        "★ Удалить из избранного"
+                    } else {
+                        "☆ Добавить в избранное"
+                    }
+                )
+            }
 
             Spacer(modifier = Modifier.height(8.dp))
         }
