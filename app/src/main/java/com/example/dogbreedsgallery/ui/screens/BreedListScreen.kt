@@ -38,6 +38,7 @@ import coil3.compose.AsyncImage
 import com.example.dogbreedsgallery.model.Breed
 import com.example.dogbreedsgallery.ui.viewmodel.BreedUiState
 import com.example.dogbreedsgallery.ui.viewmodel.BreedViewModel
+import androidx.compose.material3.OutlinedTextField
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -46,9 +47,9 @@ fun BreedListScreen(
 ) {
     val uiState by breedViewModel.uiState.collectAsStateWithLifecycle()
 
-    var selectedBreed by remember {
-        mutableStateOf<Breed?>(null)
-    }
+    var selectedBreed by remember { mutableStateOf<Breed?>(null) }
+
+    var searchQuery by remember { mutableStateOf("") }
 
     BackHandler(enabled = selectedBreed != null) {
         selectedBreed = null
@@ -84,13 +85,41 @@ fun BreedListScreen(
                 }
 
                 is BreedUiState.Success -> {
-                    BreedGrid(
-                        breeds = state.breeds,
-                        contentPadding = paddingValues,
-                        onBreedClick = { breed ->
-                            selectedBreed = breed
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(paddingValues)
+                    ) {
+                        OutlinedTextField(
+                            value = searchQuery,
+                            onValueChange = { searchQuery = it },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                            label = { Text("Поиск породы") },
+                            placeholder = { Text("Например, Beagle") },
+                            singleLine = true
+                        )
+
+                        val filteredBreeds = state.breeds.filter { breed ->
+                            breed.name.contains(searchQuery, ignoreCase = true)
                         }
-                    )
+
+                        if (filteredBreeds.isEmpty()) {
+                            Box(
+                                modifier = Modifier.fillMaxSize(),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text("Породы не найдены")
+                            }
+                        } else {
+                            BreedGrid(
+                                breeds = filteredBreeds,
+                                contentPadding = PaddingValues(),
+                                onBreedClick = { breed -> selectedBreed = breed }
+                            )
+                        }
+                    }
                 }
 
                 is BreedUiState.Error -> {
