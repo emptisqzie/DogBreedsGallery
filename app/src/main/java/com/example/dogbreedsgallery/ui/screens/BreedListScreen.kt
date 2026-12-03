@@ -44,6 +44,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Row
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.TextButton
+import androidx.compose.ui.platform.LocalContext
+import com.example.dogbreedsgallery.data.FavoriteRepository
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -59,6 +61,20 @@ fun BreedListScreen(
     var selectedGroup by remember { mutableStateOf<String?>(null) }
 
     var isAscending by remember { mutableStateOf(true) }
+
+    val context = LocalContext.current
+
+    val favoriteRepository = remember {
+        FavoriteRepository(context)
+    }
+
+    var favoriteIds by remember {
+        mutableStateOf(favoriteRepository.getFavoriteIds())
+    }
+
+    var showFavorites by remember {
+        mutableStateOf(false)
+    }
 
     BackHandler(enabled = selectedBreed != null) {
         selectedBreed = null
@@ -154,6 +170,14 @@ fun BreedListScreen(
                                 label = { Text("Все") }
                             )
 
+                            FilterChip(
+                                selected = showFavorites,
+                                onClick = {
+                                    showFavorites = !showFavorites
+                                },
+                                label = { Text("Избранное") }
+                            )
+
                             groups.forEach { group ->
                                 FilterChip(
                                     selected = selectedGroup == group,
@@ -177,7 +201,10 @@ fun BreedListScreen(
                                 val matchesGroup = selectedGroup == null ||
                                         breed.breedGroup == selectedGroup
 
-                                matchesName && matchesGroup
+                                val matchesFavorites = !showFavorites ||
+                                        breed.id in favoriteIds
+
+                                matchesName && matchesGroup && matchesFavorites
                             }
                             .sortedBy { it.name.lowercase() }
                             .let { breeds ->
@@ -195,8 +222,21 @@ fun BreedListScreen(
                             BreedGrid(
                                 breeds = filteredBreeds,
                                 contentPadding = PaddingValues(),
+                                favoriteIds = favoriteIds,
                                 onBreedClick = { breed ->
                                     selectedBreed = breed
+                                },
+                                onFavoriteClick = { breed ->
+                                    val updatedFavorites = favoriteIds.toMutableSet()
+
+                                    if (breed.id in updatedFavorites) {
+                                        updatedFavorites.remove(breed.id)
+                                    } else {
+                                        updatedFavorites.add(breed.id)
+                                    }
+
+                                    favoriteIds = updatedFavorites
+                                    favoriteRepository.saveFavoriteIds(updatedFavorites)
                                 }
                             )
                         }
@@ -234,7 +274,9 @@ fun BreedListScreen(
 fun BreedGrid(
     breeds: List<Breed>,
     contentPadding: PaddingValues,
-    onBreedClick: (Breed) -> Unit
+    favoriteIds: Set<Int>,
+    onBreedClick: (Breed) -> Unit,
+    onFavoriteClick: (Breed) -> Unit
 ) {
     LazyVerticalGrid(
         columns = GridCells.Adaptive(minSize = 160.dp),
@@ -254,7 +296,9 @@ fun BreedGrid(
         ) { breed ->
             BreedCard(
                 breed = breed,
-                onClick = { onBreedClick(breed) }
+                isFavorite = breed.id in favoriteIds,
+                onClick = { onBreedClick(breed) },
+                onFavoriteClick = { onFavoriteClick(breed) }
             )
         }
     }
@@ -263,7 +307,9 @@ fun BreedGrid(
 @Composable
 fun BreedCard(
     breed: Breed,
-    onClick: () -> Unit
+    isFavorite: Boolean,
+    onClick: () -> Unit,
+    onFavoriteClick: () -> Unit
 ) {
     Card(
         modifier = Modifier
@@ -314,6 +360,18 @@ fun BreedCard(
                     Text(
                         text = "Продолжительность жизни: ${breed.lifeSpan}",
                         style = MaterialTheme.typography.bodySmall
+                    )
+                }
+
+                TextButton(
+                    onClick = onFavoriteClick
+                ) {
+                    Text(
+                        if (isFavorite) {
+                            "★ В избранном"
+                        } else {
+                            "☆ В избранное"
+                        }
                     )
                 }
             }
