@@ -1,6 +1,9 @@
+
 package com.example.dogbreedsgallery.ui.screens
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -25,12 +28,13 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -42,7 +46,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import coil3.compose.AsyncImage
+import coil3.compose.AsyncImagePainter
+import coil3.compose.rememberAsyncImagePainter
+import coil3.request.ImageRequest
+import coil3.request.crossfade
 import com.example.dogbreedsgallery.data.FavoriteRepository
 import com.example.dogbreedsgallery.model.Breed
 import com.example.dogbreedsgallery.ui.viewmodel.BreedUiState
@@ -161,7 +168,6 @@ fun BreedListScreen(
                     ) {
 
                         if (!showFavorites) {
-
                             OutlinedTextField(
                                 value = searchQuery,
                                 onValueChange = {
@@ -239,7 +245,6 @@ fun BreedListScreen(
 
                         val filteredBreeds = breedsForDisplay
                             .filter { breed ->
-
                                 val matchesGroup = showFavorites ||
                                         selectedGroup == null ||
                                         breed.breedGroup == selectedGroup
@@ -388,30 +393,70 @@ fun BreedCard(
     onClick: () -> Unit,
     onFavoriteClick: () -> Unit
 ) {
+    val context = LocalContext.current
+
+    val imageRequest = remember(breed.imageUrl) {
+        ImageRequest.Builder(context)
+            .data(breed.imageUrl)
+            .crossfade(300)
+            .build()
+    }
+
     Card(
         modifier = Modifier
             .fillMaxWidth()
+            .animateContentSize()
             .clickable(onClick = onClick),
         elevation = CardDefaults.cardElevation(
             defaultElevation = 3.dp
         )
     ) {
         Column {
-            if (breed.imageUrl != null) {
-                AsyncImage(
-                    model = breed.imageUrl,
-                    contentDescription = breed.name,
+            if (!breed.imageUrl.isNullOrBlank()) {
+
+                val painter = rememberAsyncImagePainter(
+                    model = imageRequest
+                )
+
+                val imageState by painter.state.collectAsState()
+
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(150.dp),
-                    contentScale = ContentScale.Crop
-                )
+                        .height(150.dp)
+                        .background(
+                            MaterialTheme.colorScheme.surfaceVariant
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    when (imageState) {
+
+                        is AsyncImagePainter.State.Loading -> {
+                            CircularProgressIndicator()
+                        }
+
+                        is AsyncImagePainter.State.Error -> {
+                            Text("Не удалось загрузить изображение")
+                        }
+
+                        else -> {
+                            Image(
+                                painter = painter,
+                                contentDescription = breed.name,
+                                modifier = Modifier.fillMaxSize(),
+                                contentScale = ContentScale.Crop
+                            )
+                        }
+                    }
+                }
             } else {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(150.dp)
-                        .background(MaterialTheme.colorScheme.surfaceVariant),
+                        .background(
+                            MaterialTheme.colorScheme.surfaceVariant
+                        ),
                     contentAlignment = Alignment.Center
                 ) {
                     Text("Нет изображения")
