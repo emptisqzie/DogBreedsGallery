@@ -25,6 +25,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -56,6 +57,7 @@ fun BreedListScreen(
 
     val searchQuery by breedViewModel.searchQuery.collectAsStateWithLifecycle()
     val searchedBreeds by breedViewModel.filteredBreeds.collectAsStateWithLifecycle()
+    val isRefreshing by breedViewModel.isRefreshing.collectAsStateWithLifecycle()
 
     var selectedBreed by remember { mutableStateOf<Breed?>(null) }
     var selectedGroup by remember { mutableStateOf<String?>(null) }
@@ -260,43 +262,53 @@ fun BreedListScreen(
                             )
                         }
 
-                        if (filteredBreeds.isEmpty()) {
-                            Box(
-                                modifier = Modifier.fillMaxSize(),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    if (showFavorites) {
-                                        "В избранном пока нет пород"
-                                    } else {
-                                        "Породы не найдены"
+                        PullToRefreshBox(
+                            isRefreshing = isRefreshing,
+                            onRefresh = {
+                                breedViewModel.refresh()
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .weight(1f)
+                        ) {
+                            if (filteredBreeds.isEmpty()) {
+                                Box(
+                                    modifier = Modifier.fillMaxSize(),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        if (showFavorites) {
+                                            "В избранном пока нет пород"
+                                        } else {
+                                            "Породы не найдены"
+                                        }
+                                    )
+                                }
+                            } else {
+                                BreedGrid(
+                                    breeds = filteredBreeds,
+                                    contentPadding = PaddingValues(),
+                                    favoriteIds = favoriteIds,
+                                    onBreedClick = { breed ->
+                                        selectedBreed = breed
+                                    },
+                                    onFavoriteClick = { breed ->
+                                        val updatedFavorites =
+                                            favoriteIds.toMutableSet()
+
+                                        if (breed.id in updatedFavorites) {
+                                            updatedFavorites.remove(breed.id)
+                                        } else {
+                                            updatedFavorites.add(breed.id)
+                                        }
+
+                                        favoriteIds = updatedFavorites
+                                        favoriteRepository.saveFavoriteIds(
+                                            updatedFavorites
+                                        )
                                     }
                                 )
                             }
-                        } else {
-                            BreedGrid(
-                                breeds = filteredBreeds,
-                                contentPadding = PaddingValues(),
-                                favoriteIds = favoriteIds,
-                                onBreedClick = { breed ->
-                                    selectedBreed = breed
-                                },
-                                onFavoriteClick = { breed ->
-                                    val updatedFavorites =
-                                        favoriteIds.toMutableSet()
-
-                                    if (breed.id in updatedFavorites) {
-                                        updatedFavorites.remove(breed.id)
-                                    } else {
-                                        updatedFavorites.add(breed.id)
-                                    }
-
-                                    favoriteIds = updatedFavorites
-                                    favoriteRepository.saveFavoriteIds(
-                                        updatedFavorites
-                                    )
-                                }
-                            )
                         }
                     }
                 }
@@ -317,9 +329,16 @@ fun BreedListScreen(
                         Text(text = state.message)
 
                         Button(
-                            onClick = { breedViewModel.retry() }
+                            onClick = { breedViewModel.retry() },
+                            enabled = !isRefreshing
                         ) {
-                            Text("Повторить")
+                            Text(
+                                if (isRefreshing) {
+                                    "Загрузка..."
+                                } else {
+                                    "Повторить"
+                                }
+                            )
                         }
                     }
                 }
