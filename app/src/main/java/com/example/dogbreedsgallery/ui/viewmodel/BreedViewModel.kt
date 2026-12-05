@@ -1,6 +1,7 @@
 package com.example.dogbreedsgallery.ui.viewmodel
 
-import androidx.lifecycle.ViewModel
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.dogbreedsgallery.data.BreedRepository
 import com.example.dogbreedsgallery.model.Breed
@@ -25,9 +26,9 @@ sealed interface BreedUiState {
     ) : BreedUiState
 }
 
-class BreedViewModel : ViewModel() {
+class BreedViewModel(application: Application) : AndroidViewModel(application) {
 
-    private val repository = BreedRepository()
+    private val repository = BreedRepository(application)
 
     private val _uiState = MutableStateFlow<BreedUiState>(
         BreedUiState.Loading
@@ -60,33 +61,52 @@ class BreedViewModel : ViewModel() {
         )
 
     init {
-        loadBreeds()
+        observeBreeds()
+        refreshBreeds()
+    }
+
+    private fun observeBreeds() {
+        viewModelScope.launch {
+            repository.getBreeds().collect { breeds ->
+
+                if (breeds.isNotEmpty()) {
+                    _uiState.value = BreedUiState.Success(breeds)
+
+                } else if (_uiState.value !is BreedUiState.Error) {
+                    _uiState.value = BreedUiState.Loading
+                }
+            }
+        }
+    }
+
+    private fun refreshBreeds() {
+        viewModelScope.launch {
+            try {
+                repository.refreshBreeds()
+
+            } catch (e: CancellationException) {
+                throw e
+
+            } catch (e: Exception) {
+                // Если в Room уже есть данные, продолжаем их показывать
+                if (_uiState.value !is BreedUiState.Success) {
+                    _uiState.value = BreedUiState.Error(
+                        e.message ?: "Не удалось загрузить список пород"
+                    )
+                }
+            }
+        }
     }
 
     fun updateSearchQuery(query: String) {
         _searchQuery.value = query
     }
 
-    private fun loadBreeds() {
-        viewModelScope.launch {
-            _uiState.value = BreedUiState.Loading
-
-            try {
-                val breeds = repository.getBreeds()
-                _uiState.value = BreedUiState.Success(breeds)
-
-            } catch (e: CancellationException) {
-                throw e
-
-            } catch (e: Exception) {
-                _uiState.value = BreedUiState.Error(
-                    e.message ?: "Не удалось загрузить список пород"
-                )
-            }
-        }
-    }
-
     fun retry() {
-        loadBreeds()
+        if (_uiState.value !is BreedUiState.Success) {
+            _uiState.value = BreedUiState.Loading
+        }
+
+        refreshBreeds()
     }
 }
