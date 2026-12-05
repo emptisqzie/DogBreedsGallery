@@ -8,6 +8,9 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.launch
 
 sealed interface BreedUiState {
@@ -32,8 +35,36 @@ class BreedViewModel : ViewModel() {
 
     val uiState: StateFlow<BreedUiState> = _uiState.asStateFlow()
 
+    private val _searchQuery = MutableStateFlow("")
+
+    val searchQuery: StateFlow<String> = _searchQuery.asStateFlow()
+
+    val filteredBreeds: StateFlow<List<Breed>> =
+        combine(_uiState, _searchQuery) { state, query ->
+
+            if (state is BreedUiState.Success) {
+                state.breeds.filter { breed ->
+                    breed.name.contains(
+                        query.trim(),
+                        ignoreCase = true
+                    )
+                }
+            } else {
+                emptyList()
+            }
+
+        }.stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000),
+            initialValue = emptyList()
+        )
+
     init {
         loadBreeds()
+    }
+
+    fun updateSearchQuery(query: String) {
+        _searchQuery.value = query
     }
 
     private fun loadBreeds() {

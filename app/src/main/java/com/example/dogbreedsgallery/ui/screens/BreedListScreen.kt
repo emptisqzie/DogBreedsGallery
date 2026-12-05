@@ -3,10 +3,12 @@ package com.example.dogbreedsgallery.ui.screens
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -14,14 +16,18 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -31,21 +37,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil3.compose.AsyncImage
+import com.example.dogbreedsgallery.data.FavoriteRepository
 import com.example.dogbreedsgallery.model.Breed
 import com.example.dogbreedsgallery.ui.viewmodel.BreedUiState
 import com.example.dogbreedsgallery.ui.viewmodel.BreedViewModel
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.layout.Row
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.TextButton
-import androidx.compose.ui.platform.LocalContext
-import com.example.dogbreedsgallery.data.FavoriteRepository
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -54,12 +54,11 @@ fun BreedListScreen(
 ) {
     val uiState by breedViewModel.uiState.collectAsStateWithLifecycle()
 
+    val searchQuery by breedViewModel.searchQuery.collectAsStateWithLifecycle()
+    val searchedBreeds by breedViewModel.filteredBreeds.collectAsStateWithLifecycle()
+
     var selectedBreed by remember { mutableStateOf<Breed?>(null) }
-
-    var searchQuery by remember { mutableStateOf("") }
-
     var selectedGroup by remember { mutableStateOf<String?>(null) }
-
     var isAscending by remember { mutableStateOf(true) }
 
     val context = LocalContext.current
@@ -76,8 +75,14 @@ fun BreedListScreen(
         mutableStateOf(false)
     }
 
-    BackHandler(enabled = selectedBreed != null) {
-        selectedBreed = null
+    BackHandler(
+        enabled = selectedBreed != null || showFavorites
+    ) {
+        if (selectedBreed != null) {
+            selectedBreed = null
+        } else {
+            showFavorites = false
+        }
     }
 
     if (selectedBreed != null) {
@@ -103,7 +108,31 @@ fun BreedListScreen(
             topBar = {
                 TopAppBar(
                     title = {
-                        Text("Галерея пород собак")
+                        Text(
+                            if (showFavorites) {
+                                "Избранное"
+                            } else {
+                                "Галерея пород собак"
+                            }
+                        )
+                    },
+                    navigationIcon = {
+                        if (showFavorites) {
+                            TextButton(
+                                onClick = { showFavorites = false }
+                            ) {
+                                Text("Назад")
+                            }
+                        }
+                    },
+                    actions = {
+                        if (!showFavorites) {
+                            TextButton(
+                                onClick = { showFavorites = true }
+                            ) {
+                                Text("Избранное")
+                            }
+                        }
                     }
                 )
             }
@@ -122,114 +151,127 @@ fun BreedListScreen(
                     }
                 }
 
-
-
                 is BreedUiState.Success -> {
                     Column(
                         modifier = Modifier
                             .fillMaxSize()
                             .padding(paddingValues)
                     ) {
-                        // Поиск по названию
-                        OutlinedTextField(
-                            value = searchQuery,
-                            onValueChange = { searchQuery = it },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 8.dp),
-                            label = { Text("Поиск породы") },
-                            placeholder = { Text("Например, Beagle") },
-                            singleLine = true
-                        )
 
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 4.dp),
-                            horizontalArrangement = Arrangement.End
-                        ) {
-                            TextButton(
-                                onClick = {
-                                    isAscending = !isAscending
-                                }
-                            ) {
-                                Text(
-                                    if (isAscending) {
-                                        "Сортировка: A → Z"
-                                    } else {
-                                        "Сортировка: Z → A"
-                                    }
-                                )
-                            }
-                        }
+                        if (!showFavorites) {
 
-                        // Получаем список уникальных групп пород
-                        val groups = state.breeds
-                            .mapNotNull { it.breedGroup }
-                            .distinct()
-                            .sorted()
-
-                        // Фильтры по группам
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState())
-                                .padding(horizontal = 12.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            FilterChip(
-                                selected = selectedGroup == null,
-                                onClick = { selectedGroup = null },
-                                label = { Text("Все") }
-                            )
-
-                            FilterChip(
-                                selected = showFavorites,
-                                onClick = {
-                                    showFavorites = !showFavorites
+                            OutlinedTextField(
+                                value = searchQuery,
+                                onValueChange = {
+                                    breedViewModel.updateSearchQuery(it)
                                 },
-                                label = { Text("Избранное") }
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                                label = { Text("Поиск породы") },
+                                placeholder = { Text("Например, Beagle") },
+                                singleLine = true
                             )
 
-                            groups.forEach { group ->
-                                FilterChip(
-                                    selected = selectedGroup == group,
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 4.dp),
+                                horizontalArrangement = Arrangement.End
+                            ) {
+                                TextButton(
                                     onClick = {
-                                        selectedGroup =
-                                            if (selectedGroup == group) null else group
-                                    },
-                                    label = { Text(group) }
+                                        isAscending = !isAscending
+                                    }
+                                ) {
+                                    Text(
+                                        if (isAscending) {
+                                            "Сортировка: A → Z"
+                                        } else {
+                                            "Сортировка: Z → A"
+                                        }
+                                    )
+                                }
+                            }
+
+                            val groups = state.breeds
+                                .mapNotNull { it.breedGroup }
+                                .distinct()
+                                .sorted()
+
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState())
+                                    .padding(horizontal = 12.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                FilterChip(
+                                    selected = selectedGroup == null,
+                                    onClick = { selectedGroup = null },
+                                    label = { Text("Все") }
                                 )
+
+                                groups.forEach { group ->
+                                    FilterChip(
+                                        selected = selectedGroup == group,
+                                        onClick = {
+                                            selectedGroup =
+                                                if (selectedGroup == group) {
+                                                    null
+                                                } else {
+                                                    group
+                                                }
+                                        },
+                                        label = { Text(group) }
+                                    )
+                                }
                             }
                         }
 
-                        // Применяем поиск и фильтрацию одновременно
-                        val filteredBreeds = state.breeds
-                            .filter { breed ->
-                                val matchesName = breed.name.contains(
-                                    searchQuery,
-                                    ignoreCase = true
-                                )
+                        val breedsForDisplay = if (showFavorites) {
+                            state.breeds
+                        } else {
+                            searchedBreeds
+                        }
 
-                                val matchesGroup = selectedGroup == null ||
+                        val filteredBreeds = breedsForDisplay
+                            .filter { breed ->
+
+                                val matchesGroup = showFavorites ||
+                                        selectedGroup == null ||
                                         breed.breedGroup == selectedGroup
 
                                 val matchesFavorites = !showFavorites ||
                                         breed.id in favoriteIds
 
-                                matchesName && matchesGroup && matchesFavorites
+                                matchesGroup && matchesFavorites
                             }
                             .sortedBy { it.name.lowercase() }
                             .let { breeds ->
                                 if (isAscending) breeds else breeds.reversed()
                             }
 
+                        if (showFavorites) {
+                            Text(
+                                text = "Сохранённые породы",
+                                style = MaterialTheme.typography.titleLarge,
+                                modifier = Modifier.padding(12.dp)
+                            )
+                        }
+
                         if (filteredBreeds.isEmpty()) {
                             Box(
                                 modifier = Modifier.fillMaxSize(),
                                 contentAlignment = Alignment.Center
                             ) {
-                                Text("Породы не найдены")
+                                Text(
+                                    if (showFavorites) {
+                                        "В избранном пока нет пород"
+                                    } else {
+                                        "Породы не найдены"
+                                    }
+                                )
                             }
                         } else {
                             BreedGrid(
@@ -240,7 +282,8 @@ fun BreedListScreen(
                                     selectedBreed = breed
                                 },
                                 onFavoriteClick = { breed ->
-                                    val updatedFavorites = favoriteIds.toMutableSet()
+                                    val updatedFavorites =
+                                        favoriteIds.toMutableSet()
 
                                     if (breed.id in updatedFavorites) {
                                         updatedFavorites.remove(breed.id)
@@ -249,7 +292,9 @@ fun BreedListScreen(
                                     }
 
                                     favoriteIds = updatedFavorites
-                                    favoriteRepository.saveFavoriteIds(updatedFavorites)
+                                    favoriteRepository.saveFavoriteIds(
+                                        updatedFavorites
+                                    )
                                 }
                             )
                         }
